@@ -1,0 +1,8 @@
+{
+  "name": "money-plus",
+  "main": "_worker.js",
+  "compatibility_date": "2026-11-01",
+  "keep_vars": true,
+  "assets": { "directory": "./", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "moneyplus", "database_id": "2b3496a9-82c3-4788-a588-614bae25deb0" }]
+}
