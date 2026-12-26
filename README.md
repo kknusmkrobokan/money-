@@ -1,6 +1,8 @@
 # Money+
 
-Website pencatatan keuangan pribadi: pemasukan, pengeluaran, anggaran, tujuan tabungan, dana darurat, hutang, dan piutang. Login memakai **username dan kata sandi**, tanpa email. Setiap pengguna hanya bisa melihat datanya sendiri.
+Website pencatatan keuangan pribadi: dompet (tunai, rekening bank, dompet digital), pemasukan, pengeluaran, anggaran, tujuan tabungan, dana darurat, hutang, dan piutang.
+
+Setiap dompet punya saldo awal sendiri, dan setiap catatan uang masuk atau keluar dari dompet tertentu. Saldo bisa dipindahkan antardompet, misalnya saat tarik tunai. Pengguna lama otomatis mendapat "Dompet utama" berisi saldo awal lamanya, dan semua catatan lama masuk ke dompet itu. Login memakai **username dan kata sandi**, tanpa email. Setiap pengguna hanya bisa melihat datanya sendiri.
 
 Kode disimpan di GitHub. Website, login, dan database berjalan di Cloudflare.
 

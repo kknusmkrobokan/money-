@@ -137,6 +137,16 @@ td.tombol{width:92px;text-align:right;white-space:nowrap;padding-right:0}
 .ctt{overflow-wrap:anywhere}
 .saring{display:grid;grid-template-columns:minmax(160px,2fr) 1fr 1fr auto;gap:10px;align-items:center;margin-bottom:12px}
 .saring label.cek{white-space:nowrap}
+.saring.lima{grid-template-columns:minmax(160px,2fr) 1fr 1fr 1fr auto}
+.tx .dp{display:block;font-size:12.500px;color:var(--redup);overflow:hidden;text-overflow:ellipsis;max-width:150px}
+
+/* Dompet */
+.dompet-mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.dm{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--garis);border-radius:12px;text-decoration:none;color:inherit}
+.dm:hover{border-color:var(--hijau-muda);background:#f6fbf8}
+.dm>span:last-child{display:grid}
+.dm .kecil{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm b{font:650 17px var(--serif)}
 
 /* Isian */
 input:not([type=color],[type=checkbox],[type=radio]),select{width:100%;min-height:44px;padding:8px 12px;border:1px solid #b9d3c5;border-radius:10px;background:#fff;font-size:16px}
@@ -210,7 +220,7 @@ details summary{cursor:pointer;color:var(--hijau);font-weight:600;font-size:14px
   .bawah-hp [aria-current]{color:var(--hijau)}
   #toast{bottom:88px}
   .masuk{grid-template-columns:minmax(0,1fr)}.masuk .kanan{display:none}
-  .saring{grid-template-columns:1fr 1fr}.saring .cari{grid-column:1/-1}
+  .saring,.saring.lima{grid-template-columns:1fr 1fr}.saring .cari{grid-column:1/-1}
 }
 @media(max-width:560px){
   .sambut{padding:18px}.sambut svg{width:32%}
@@ -222,7 +232,8 @@ details summary{cursor:pointer;color:var(--hijau);font-weight:600;font-size:14px
   .tx tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:9px 0;border-top:1px solid #e8f1ec}
   .tx tbody tr:first-child{border:0}
   .tx td{border:0;padding:1px 0}
-  .tx td.tg{grid-area:2/1;font-size:13px;color:var(--redup)}.tx td.kt{grid-area:1/1}.tx td.kn{grid-area:1/2}
+  .tx td.tg{grid-area:2/1;font-size:13px;color:var(--redup)}.tx .dp{display:inline;font-size:inherit}.tx .dp::before{content:" · "}
+  .dompet-mini{grid-template-columns:1fr 1fr}.tx td.kt{grid-area:1/1}.tx td.kn{grid-area:1/2}
   .tx td.ct{grid-area:3/1;font-size:14px}.tx td.ct:empty{display:none}.tx td.tombol{grid-area:2/2/span 2;width:auto}
 }
 @media(prefers-reduced-motion:no-preference){.progres i{transition:width .4s}}

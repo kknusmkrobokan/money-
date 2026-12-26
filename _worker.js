@@ -51,6 +51,12 @@ const SKEMA = [
     catatan TEXT NOT NULL DEFAULT '', FOREIGN KEY (hutang_id, user_id) REFERENCES hutang (id, user_id) ON DELETE CASCADE)`,
   `CREATE INDEX IF NOT EXISTS i_bayar ON bayar (user_id)`,
   `CREATE INDEX IF NOT EXISTS i_bayar_hut ON bayar (hutang_id)`,
+  `CREATE TABLE IF NOT EXISTS dompet (id INTEGER PRIMARY KEY, ${milik}, nama TEXT NOT NULL COLLATE NOCASE, jenis TEXT NOT NULL DEFAULT 'tunai',
+    saldo_awal INTEGER NOT NULL DEFAULT 0, UNIQUE (user_id, nama), UNIQUE (id, user_id))`,
+  `CREATE TABLE IF NOT EXISTS pindah (id INTEGER PRIMARY KEY, ${milik}, dari_id INTEGER NOT NULL, ke_id INTEGER NOT NULL, ${uang('nominal')}, tanggal TEXT NOT NULL,
+    catatan TEXT NOT NULL DEFAULT '', CHECK (dari_id <> ke_id), FOREIGN KEY (dari_id, user_id) REFERENCES dompet (id, user_id) ON DELETE CASCADE,
+    FOREIGN KEY (ke_id, user_id) REFERENCES dompet (id, user_id) ON DELETE CASCADE)`,
+  `CREATE INDEX IF NOT EXISTS i_pindah ON pindah (user_id)`,
   // Pengaman: kategori harus milik sendiri; tabungan & dana darurat tidak boleh minus; bayar tidak melebihi hutang.
   ...['INSERT', 'UPDATE'].map(a => `CREATE TRIGGER IF NOT EXISTS t_kategori_${a} BEFORE ${a} ON transaksi WHEN NEW.kategori_id IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM kategori WHERE id = NEW.kategori_id AND user_id = NEW.user_id AND tipe = NEW.tipe) BEGIN SELECT RAISE(ABORT, 'KATEGORI_SALAH'); END`),
@@ -63,6 +69,10 @@ const SKEMA = [
   `CREATE TRIGGER IF NOT EXISTS t_hutang AFTER UPDATE ON hutang WHEN (SELECT COALESCE(SUM(nominal), 0) FROM bayar WHERE hutang_id = NEW.id) > NEW.nominal
     BEGIN SELECT RAISE(ABORT, 'BAYAR_LEBIH'); END`
 ];
+// Tabel yang mencatat uang keluar/masuk dompet. Kolom dompet_id ditambahkan ke tabel lama lewat ALTER.
+const ARUS = ['transaksi', 'mutasi', 'darurat', 'hutang', 'bayar'];
+const SKEMA_DOMPET = ARUS.flatMap(t => ['INSERT', 'UPDATE'].map(a => `CREATE TRIGGER IF NOT EXISTS t_dompet_${t}_${a} BEFORE ${a} ON ${t} WHEN NEW.dompet_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM dompet WHERE id = NEW.dompet_id AND user_id = NEW.user_id) BEGIN SELECT RAISE(ABORT, 'DOMPET_SALAH'); END`));
 const KATEGORI_AWAL = [['Gaji', 'masuk', '#1f8a5f'], ['Usaha', 'masuk', '#5b7fd6'], ['Uang saku', 'masuk', '#f2c14e'], ['Lain-lain', 'masuk', '#9aa8a0'],
   ['Makanan', 'keluar', '#1f8a5f'], ['Transportasi', 'keluar', '#f2a58a'], ['Belanja', 'keluar', '#f2c14e'], ['Tagihan', 'keluar', '#5b7fd6'],
   ['Pendidikan', 'keluar', '#7a5bb5'], ['Kesehatan', 'keluar', '#d96c8a'], ['Hiburan', 'keluar', '#4fb8c4'], ['Lain-lain', 'keluar', '#9aa8a0']];
@@ -82,16 +92,18 @@ const V = {
   bulan: (v, n) => Number.isSafeInteger(v) && v >= 1 && v <= 36 ? v : salah(n),
   ya: v => v ? 1 : 0
 };
-const ALIRAN = V.pilih('masuk', 'keluar'), GERAK = V.pilih('setor', 'tarik'), CATATAN = V.teks(0, 200);
+const ALIRAN = V.pilih('masuk', 'keluar'), GERAK = V.pilih('setor', 'tarik'), CATATAN = V.teks(0, 200), DOMPET = V.boleh(V.id);
 // Kolom yang boleh diisi dari browser. Tabel tanpa `ubah` hanya bisa ditambah dan dihapus.
 const TABEL = {
+  dompet: { ubah: true, kolom: { nama: V.teks(1, 40), jenis: V.pilih('tunai', 'bank', 'ewallet', 'lainnya'), saldo_awal: V.uangNol } },
   kategori: { ubah: true, kolom: { nama: V.teks(1, 40), tipe: ALIRAN, warna: V.warna, anggaran: V.boleh(V.uang) } },
-  transaksi: { ubah: true, kolom: { tipe: ALIRAN, kategori_id: V.boleh(V.id), nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
+  transaksi: { ubah: true, kolom: { tipe: ALIRAN, kategori_id: V.boleh(V.id), dompet_id: DOMPET, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
   tabungan: { ubah: true, kolom: { nama: V.teks(1, 60), jenis: V.teks(1, 20), target: V.boleh(V.uang), tenggat: V.boleh(V.tanggal), setoran: V.boleh(V.uang) } },
-  mutasi: { kolom: { tabungan_id: V.id, tipe: GERAK, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
-  darurat: { kolom: { tipe: GERAK, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
-  hutang: { ubah: true, kolom: { arah: V.pilih('hutang', 'piutang'), pihak: V.teks(1, 60), nominal: V.uang, tanggal: V.tanggal, jatuh_tempo: V.boleh(V.tanggal), ke_saldo: V.ya, catatan: CATATAN } },
-  bayar: { kolom: { hutang_id: V.id, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } }
+  mutasi: { kolom: { tabungan_id: V.id, dompet_id: DOMPET, tipe: GERAK, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
+  darurat: { kolom: { dompet_id: DOMPET, tipe: GERAK, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
+  hutang: { ubah: true, kolom: { arah: V.pilih('hutang', 'piutang'), pihak: V.teks(1, 60), dompet_id: DOMPET, nominal: V.uang, tanggal: V.tanggal, jatuh_tempo: V.boleh(V.tanggal), ke_saldo: V.ya, catatan: CATATAN } },
+  bayar: { kolom: { hutang_id: V.id, dompet_id: DOMPET, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
+  pindah: { kolom: { dari_id: V.id, ke_id: V.id, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } }
 };
 const PROFIL = { nama: V.teks(0, 80), saldo_awal: V.uangNol, anggaran_tabungan: V.uangNol, darurat_bulan: V.bulan, darurat_biaya: V.uangNol, darurat_rencana: V.uangNol };
 const kolomProfil = 'username, ' + Object.keys(PROFIL).join(', ');
@@ -118,6 +130,11 @@ let skemaSiap = false;
 async function siapkanSkema(db) {
   if (skemaSiap) return;
   await db.batch(SKEMA.map(s => db.prepare(s)));
+  for (const t of ARUS) { // database lama: tambahkan kolom dompet_id kalau belum ada
+    try { await db.prepare(`ALTER TABLE ${t} ADD COLUMN dompet_id INTEGER`).run(); }
+    catch (e) { if (!/duplicate column/i.test(e.message)) throw e; }
+  }
+  await db.batch(SKEMA_DOMPET.map(s => db.prepare(s)));
   skemaSiap = true;
 }
 const kini = () => Math.floor(Date.now() / 1000);
@@ -199,6 +216,12 @@ async function api(req, env, jalur) {
     if (!sama(await sha(saya.garam + kunci(v)), saya.sandi)) { await catatCoba(db, kc); throw new Galat('Kata sandi sekarang salah.', 403); }
   };
   if (rute === 'GET data') {
+    // Pengguna lama belum punya dompet: buat "Dompet utama" berisi saldo awal lama, lalu masukkan semua catatan ke sana.
+    if (!await db.prepare('SELECT 1 FROM dompet WHERE user_id = ? LIMIT 1').bind(saya.id).first()) await db.batch([
+      db.prepare(`INSERT INTO dompet (user_id, nama, jenis, saldo_awal) SELECT id, 'Dompet utama', 'tunai', saldo_awal FROM pengguna
+        WHERE id = ? AND NOT EXISTS (SELECT 1 FROM dompet WHERE user_id = ?)`).bind(saya.id, saya.id),
+      ...ARUS.map(t => db.prepare(`UPDATE ${t} SET dompet_id = (SELECT MIN(id) FROM dompet WHERE user_id = ?) WHERE user_id = ? AND dompet_id IS NULL`).bind(saya.id, saya.id)),
+      db.prepare('UPDATE pengguna SET saldo_awal = 0 WHERE id = ?').bind(saya.id)]);
     const nama = Object.keys(TABEL);
     const r = await db.batch([db.prepare(`SELECT ${kolomProfil} FROM pengguna WHERE id = ?`).bind(saya.id),
       ...nama.map(t => db.prepare(`SELECT id, ${Object.keys(TABEL[t].kolom).join(', ')} FROM ${t} WHERE user_id = ? ORDER BY id`).bind(saya.id))]);
@@ -227,6 +250,7 @@ async function api(req, env, jalur) {
   const balik = 'id, ' + Object.keys(T.kolom).join(', ');
   if (m === 'POST' && id === null) {
     const o = saring(T.kolom, isi), k = Object.keys(o);
+    if (a === 'pindah' && o.dari_id === o.ke_id) throw new Galat('Dompet asal dan tujuan harus berbeda.');
     return jawab(await db.prepare(`INSERT INTO ${a} (user_id, ${k.join(', ')}) VALUES (?${', ?'.repeat(k.length)}) RETURNING ${balik}`).bind(saya.id, ...Object.values(o)).first(), 201);
   }
   if (m === 'PATCH' && id && T.ubah) {
@@ -239,7 +263,22 @@ async function api(req, env, jalur) {
     return jawab(r);
   }
   if (m === 'DELETE' && id) {
-    const hapus = db.prepare(`DELETE FROM ${a} WHERE id = ? AND user_id = ?`).bind(id, saya.id);
+    const hapus = db.prepare(`DELETE FROM ${a} WHERE id = ? AND user_id = ?`).bind(id, saya.id), u = saya.id;
+    if (a === 'dompet') {
+      // Dompet tidak dihapus begitu saja: saldo awal dan semua catatannya digabung ke dompet lain.
+      const ke = V.id(isi.pindah, 'dompet tujuan');
+      if (ke === id) throw new Galat('Pilih dompet lain sebagai tujuan.');
+      const { n } = await db.prepare('SELECT COUNT(*) n FROM dompet WHERE user_id = ? AND id IN (?, ?)').bind(u, id, ke).first();
+      if (n < 2) throw new Galat('Dompet ini sudah tidak ada. Muat ulang halaman.', 404);
+      await db.batch([
+        db.prepare('UPDATE dompet SET saldo_awal = saldo_awal + (SELECT saldo_awal FROM dompet WHERE id = ? AND user_id = ?) WHERE id = ? AND user_id = ?').bind(id, u, ke, u),
+        ...ARUS.map(t => db.prepare(`UPDATE ${t} SET dompet_id = ? WHERE dompet_id = ? AND user_id = ?`).bind(ke, id, u)),
+        db.prepare('DELETE FROM pindah WHERE user_id = ? AND ((dari_id = ? AND ke_id = ?) OR (dari_id = ? AND ke_id = ?))').bind(u, id, ke, ke, id),
+        db.prepare('UPDATE pindah SET dari_id = ? WHERE dari_id = ? AND user_id = ?').bind(ke, id, u),
+        db.prepare('UPDATE pindah SET ke_id = ? WHERE ke_id = ? AND user_id = ?').bind(ke, id, u),
+        hapus]);
+      return jawab({});
+    }
     if (a === 'kategori') await db.batch([db.prepare('UPDATE transaksi SET kategori_id = NULL WHERE kategori_id = ? AND user_id = ?').bind(id, saya.id), hapus]);
     else await hapus.run();
     return jawab({});
@@ -249,6 +288,7 @@ async function api(req, env, jalur) {
 
 const PESAN = [[/TABUNGAN_KURANG/, 'Isi tabungan tidak cukup untuk perubahan ini.'], [/DARURAT_KURANG/, 'Isi dana darurat tidak cukup untuk perubahan ini.'],
   [/BAYAR_LEBIH/, 'Total pembayaran melebihi jumlah hutang.'], [/KATEGORI_SALAH/, 'Kategori tidak cocok. Muat ulang halaman.'],
+  [/DOMPET_SALAH/, 'Dompet tidak ditemukan. Muat ulang halaman.'],
   [/UNIQUE/, 'Nama itu sudah dipakai.'], [/FOREIGN KEY/, 'Catatan induknya sudah tidak ada. Muat ulang halaman.']];
 
 export default {
