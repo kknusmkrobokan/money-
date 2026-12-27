@@ -69,8 +69,12 @@ const SKEMA = [
   `CREATE TRIGGER IF NOT EXISTS t_hutang AFTER UPDATE ON hutang WHEN (SELECT COALESCE(SUM(nominal), 0) FROM bayar WHERE hutang_id = NEW.id) > NEW.nominal
     BEGIN SELECT RAISE(ABORT, 'BAYAR_LEBIH'); END`
 ];
-// Tabel yang mencatat uang keluar/masuk dompet. Kolom dompet_id ditambahkan ke tabel lama lewat ALTER.
+// Tabel yang mencatat uang keluar/masuk dompet.
 const ARUS = ['transaksi', 'mutasi', 'darurat', 'hutang', 'bayar'];
+// Kolom yang menyusul setelah versi pertama; database lama mendapatkannya lewat ALTER.
+// dihitung = 0: dompet tidak ikut total saldo. ke_saldo = 0: catatan lama yang tidak menyentuh dompet mana pun.
+const KOLOM_BARU = [...ARUS.map(t => [t, 'dompet_id INTEGER']), ['dompet', 'dihitung INTEGER NOT NULL DEFAULT 1'],
+  ...['mutasi', 'bayar'].map(t => [t, 'ke_saldo INTEGER NOT NULL DEFAULT 1'])];
 const SKEMA_DOMPET = ARUS.flatMap(t => ['INSERT', 'UPDATE'].map(a => `CREATE TRIGGER IF NOT EXISTS t_dompet_${t}_${a} BEFORE ${a} ON ${t} WHEN NEW.dompet_id IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM dompet WHERE id = NEW.dompet_id AND user_id = NEW.user_id) BEGIN SELECT RAISE(ABORT, 'DOMPET_SALAH'); END`));
 const KATEGORI_AWAL = [['Gaji', 'masuk', '#1f8a5f'], ['Usaha', 'masuk', '#5b7fd6'], ['Uang saku', 'masuk', '#f2c14e'], ['Lain-lain', 'masuk', '#9aa8a0'],
@@ -90,19 +94,20 @@ const V = {
   warna: (v, n) => /^#[0-9a-f]{6}$/i.test(v) ? v : salah(n),
   boleh: f => (v, n) => v === null || v === undefined ? null : f(v, n),
   bulan: (v, n) => Number.isSafeInteger(v) && v >= 1 && v <= 36 ? v : salah(n),
-  ya: v => v ? 1 : 0
+  ya: v => v ? 1 : 0,
+  yaBawaan: v => v === undefined || v ? 1 : 0 // tidak dikirim = ya
 };
 const ALIRAN = V.pilih('masuk', 'keluar'), GERAK = V.pilih('setor', 'tarik'), CATATAN = V.teks(0, 200), DOMPET = V.boleh(V.id);
 // Kolom yang boleh diisi dari browser. Tabel tanpa `ubah` hanya bisa ditambah dan dihapus.
 const TABEL = {
-  dompet: { ubah: true, kolom: { nama: V.teks(1, 40), jenis: V.pilih('tunai', 'bank', 'ewallet', 'lainnya'), saldo_awal: V.uangNol } },
+  dompet: { ubah: true, kolom: { nama: V.teks(1, 40), jenis: V.pilih('tunai', 'bank', 'ewallet', 'investasi', 'lainnya'), saldo_awal: V.uangNol, dihitung: V.yaBawaan } },
   kategori: { ubah: true, kolom: { nama: V.teks(1, 40), tipe: ALIRAN, warna: V.warna, anggaran: V.boleh(V.uang) } },
   transaksi: { ubah: true, kolom: { tipe: ALIRAN, kategori_id: V.boleh(V.id), dompet_id: DOMPET, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
   tabungan: { ubah: true, kolom: { nama: V.teks(1, 60), jenis: V.teks(1, 20), target: V.boleh(V.uang), tenggat: V.boleh(V.tanggal), setoran: V.boleh(V.uang) } },
-  mutasi: { kolom: { tabungan_id: V.id, dompet_id: DOMPET, tipe: GERAK, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
+  mutasi: { kolom: { tabungan_id: V.id, dompet_id: DOMPET, tipe: GERAK, nominal: V.uang, tanggal: V.tanggal, ke_saldo: V.yaBawaan, catatan: CATATAN } },
   darurat: { kolom: { dompet_id: DOMPET, tipe: GERAK, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
   hutang: { ubah: true, kolom: { arah: V.pilih('hutang', 'piutang'), pihak: V.teks(1, 60), dompet_id: DOMPET, nominal: V.uang, tanggal: V.tanggal, jatuh_tempo: V.boleh(V.tanggal), ke_saldo: V.ya, catatan: CATATAN } },
-  bayar: { kolom: { hutang_id: V.id, dompet_id: DOMPET, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
+  bayar: { kolom: { hutang_id: V.id, dompet_id: DOMPET, nominal: V.uang, tanggal: V.tanggal, ke_saldo: V.yaBawaan, catatan: CATATAN } },
   pindah: { kolom: { dari_id: V.id, ke_id: V.id, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } }
 };
 const PROFIL = { nama: V.teks(0, 80), saldo_awal: V.uangNol, anggaran_tabungan: V.uangNol, darurat_bulan: V.bulan, darurat_biaya: V.uangNol, darurat_rencana: V.uangNol };
@@ -130,8 +135,8 @@ let skemaSiap = false;
 async function siapkanSkema(db) {
   if (skemaSiap) return;
   await db.batch(SKEMA.map(s => db.prepare(s)));
-  for (const t of ARUS) { // database lama: tambahkan kolom dompet_id kalau belum ada
-    try { await db.prepare(`ALTER TABLE ${t} ADD COLUMN dompet_id INTEGER`).run(); }
+  for (const [t, kolom] of KOLOM_BARU) { // tambahkan kalau belum ada
+    try { await db.prepare(`ALTER TABLE ${t} ADD COLUMN ${kolom}`).run(); }
     catch (e) { if (!/duplicate column/i.test(e.message)) throw e; }
   }
   await db.batch(SKEMA_DOMPET.map(s => db.prepare(s)));

@@ -183,7 +183,7 @@ dialog .kaki{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}
 /* Kartu tabungan & hutang */
 .kartu{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px;align-items:start}
 .kartu .panel{display:grid;gap:12px}
-.kartu h2{overflow-wrap:anywhere}
+.kartu h2{overflow-wrap:anywhere}.kartu .baris>h2+span{flex:none}
 .lencana{display:inline-block;font-size:12.500px;font-weight:650;padding:3px 9px;border-radius:7px;background:var(--isi);color:var(--hijau-tua)}
 .lencana.telat{background:#fdeae5;color:#8c2d1a}.lencana.dekat{background:#fff0c9;color:#6a4a00}
 details summary{cursor:pointer;color:var(--hijau);font-weight:600;font-size:14px;padding:4px 0}
@@ -233,7 +233,9 @@ details summary{cursor:pointer;color:var(--hijau);font-weight:600;font-size:14px
   .tx tbody tr:first-child{border:0}
   .tx td{border:0;padding:1px 0}
   .tx td.tg{grid-area:2/1;font-size:13px;color:var(--redup)}.tx .dp{display:inline;font-size:inherit}.tx .dp::before{content:" · "}
-  .dompet-mini{grid-template-columns:1fr 1fr}.tx td.kt{grid-area:1/1}.tx td.kn{grid-area:1/2}
+  .dompet-mini{grid-template-columns:minmax(0,1fr);gap:8px}
+  .dm>span:last-child{flex:1;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center}.dm b{grid-column:2}
+  .tx td.kt{grid-area:1/1}.tx td.kn{grid-area:1/2}
   .tx td.ct{grid-area:3/1;font-size:14px}.tx td.ct:empty{display:none}.tx td.tombol{grid-area:2/2/span 2;width:auto}
 }
 @media(prefers-reduced-motion:no-preference){.progres i{transition:width .4s}}
