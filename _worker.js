@@ -72,11 +72,12 @@ const SKEMA = [
 // Tabel yang mencatat uang keluar/masuk dompet.
 const ARUS = ['transaksi', 'mutasi', 'darurat', 'hutang', 'bayar'];
 // Kolom yang menyusul setelah versi pertama; database lama mendapatkannya lewat ALTER.
-// dihitung = 0: dompet tidak ikut total saldo. ke_saldo = 0: catatan lama yang tidak menyentuh dompet mana pun.
-const KOLOM_BARU = [...ARUS.map(t => [t, 'dompet_id INTEGER']), ['dompet', 'dihitung INTEGER NOT NULL DEFAULT 1'],
+// dihitung = 0: dompet tidak ikut total saldo. untuk: NULL = bebas dipakai, 0 = dana darurat, selain itu id tujuan tabungan. ke_saldo = 0: catatan lama yang tidak menyentuh dompet mana pun.
+const KOLOM_BARU = [...ARUS.map(t => [t, 'dompet_id INTEGER']), ['dompet', 'dihitung INTEGER NOT NULL DEFAULT 1'], ['dompet', 'untuk INTEGER'],
   ...['mutasi', 'bayar'].map(t => [t, 'ke_saldo INTEGER NOT NULL DEFAULT 1'])];
 const SKEMA_DOMPET = ARUS.flatMap(t => ['INSERT', 'UPDATE'].map(a => `CREATE TRIGGER IF NOT EXISTS t_dompet_${t}_${a} BEFORE ${a} ON ${t} WHEN NEW.dompet_id IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM dompet WHERE id = NEW.dompet_id AND user_id = NEW.user_id) BEGIN SELECT RAISE(ABORT, 'DOMPET_SALAH'); END`));
+    AND NOT EXISTS (SELECT 1 FROM dompet WHERE id = NEW.dompet_id AND user_id = NEW.user_id) BEGIN SELECT RAISE(ABORT, 'DOMPET_SALAH'); END`)).concat(['INSERT', 'UPDATE'].map(a => `CREATE TRIGGER IF NOT EXISTS t_untuk_${a} BEFORE ${a} ON dompet WHEN NEW.untuk > 0
+    AND NOT EXISTS (SELECT 1 FROM tabungan WHERE id = NEW.untuk AND user_id = NEW.user_id) BEGIN SELECT RAISE(ABORT, 'TUJUAN_SALAH'); END`));
 const KATEGORI_AWAL = [['Gaji', 'masuk', '#1f8a5f'], ['Usaha', 'masuk', '#5b7fd6'], ['Uang saku', 'masuk', '#f2c14e'], ['Lain-lain', 'masuk', '#9aa8a0'],
   ['Makanan', 'keluar', '#1f8a5f'], ['Transportasi', 'keluar', '#f2a58a'], ['Belanja', 'keluar', '#f2c14e'], ['Tagihan', 'keluar', '#5b7fd6'],
   ['Pendidikan', 'keluar', '#7a5bb5'], ['Kesehatan', 'keluar', '#d96c8a'], ['Hiburan', 'keluar', '#4fb8c4'], ['Lain-lain', 'keluar', '#9aa8a0']];
@@ -100,7 +101,7 @@ const V = {
 const ALIRAN = V.pilih('masuk', 'keluar'), GERAK = V.pilih('setor', 'tarik'), CATATAN = V.teks(0, 200), DOMPET = V.boleh(V.id);
 // Kolom yang boleh diisi dari browser. Tabel tanpa `ubah` hanya bisa ditambah dan dihapus.
 const TABEL = {
-  dompet: { ubah: true, kolom: { nama: V.teks(1, 40), jenis: V.pilih('tunai', 'bank', 'ewallet', 'investasi', 'lainnya'), saldo_awal: V.uangNol, dihitung: V.yaBawaan } },
+  dompet: { ubah: true, kolom: { nama: V.teks(1, 40), jenis: V.pilih('tunai', 'bank', 'ewallet', 'investasi', 'lainnya'), saldo_awal: V.uangNol, dihitung: V.yaBawaan, untuk: V.boleh(V.uangNol) } },
   kategori: { ubah: true, kolom: { nama: V.teks(1, 40), tipe: ALIRAN, warna: V.warna, anggaran: V.boleh(V.uang) } },
   transaksi: { ubah: true, kolom: { tipe: ALIRAN, kategori_id: V.boleh(V.id), dompet_id: DOMPET, nominal: V.uang, tanggal: V.tanggal, catatan: CATATAN } },
   tabungan: { ubah: true, kolom: { nama: V.teks(1, 60), jenis: V.teks(1, 20), target: V.boleh(V.uang), tenggat: V.boleh(V.tanggal), setoran: V.boleh(V.uang) } },
@@ -285,6 +286,7 @@ async function api(req, env, jalur) {
       return jawab({});
     }
     if (a === 'kategori') await db.batch([db.prepare('UPDATE transaksi SET kategori_id = NULL WHERE kategori_id = ? AND user_id = ?').bind(id, saya.id), hapus]);
+    else if (a === 'tabungan') await db.batch([db.prepare('UPDATE dompet SET untuk = NULL WHERE untuk = ? AND user_id = ?').bind(id, u), hapus]);
     else await hapus.run();
     return jawab({});
   }
@@ -294,6 +296,7 @@ async function api(req, env, jalur) {
 const PESAN = [[/TABUNGAN_KURANG/, 'Isi tabungan tidak cukup untuk perubahan ini.'], [/DARURAT_KURANG/, 'Isi dana darurat tidak cukup untuk perubahan ini.'],
   [/BAYAR_LEBIH/, 'Total pembayaran melebihi jumlah hutang.'], [/KATEGORI_SALAH/, 'Kategori tidak cocok. Muat ulang halaman.'],
   [/DOMPET_SALAH/, 'Dompet tidak ditemukan. Muat ulang halaman.'],
+  [/TUJUAN_SALAH/, 'Tujuan tabungan tidak ditemukan. Muat ulang halaman.'],
   [/UNIQUE/, 'Nama itu sudah dipakai.'], [/FOREIGN KEY/, 'Catatan induknya sudah tidak ada. Muat ulang halaman.']];
 
 export default {

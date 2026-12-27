@@ -147,6 +147,10 @@ td.tombol{width:92px;text-align:right;white-space:nowrap;padding-right:0}
 .dm>span:last-child{display:grid}
 .dm .kecil{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dm b{font:650 17px var(--serif)}
+.aset{display:grid;grid-template-columns:1fr minmax(0,320px);gap:14px 32px;align-items:center;margin-top:16px;padding-top:16px;border-top:1px solid var(--garis)}
+.aset>div{display:grid}
+.aset strong{font:650 26px/1.3 var(--serif);font-variant-numeric:tabular-nums lining-nums;overflow-wrap:anywhere}
+.aset .rinci{font-size:14px}
 
 /* Isian */
 input:not([type=color],[type=checkbox],[type=radio]),select{width:100%;min-height:44px;padding:8px 12px;border:1px solid #b9d3c5;border-radius:10px;background:#fff;font-size:16px}
@@ -233,7 +237,7 @@ details summary{cursor:pointer;color:var(--hijau);font-weight:600;font-size:14px
   .tx tbody tr:first-child{border:0}
   .tx td{border:0;padding:1px 0}
   .tx td.tg{grid-area:2/1;font-size:13px;color:var(--redup)}.tx .dp{display:inline;font-size:inherit}.tx .dp::before{content:" · "}
-  .dompet-mini{grid-template-columns:minmax(0,1fr);gap:8px}
+  .dompet-mini,.aset{grid-template-columns:minmax(0,1fr)}.dompet-mini{gap:8px}
   .dm>span:last-child{flex:1;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center}.dm b{grid-column:2}
   .tx td.kt{grid-area:1/1}.tx td.kn{grid-area:1/2}
   .tx td.ct{grid-area:3/1;font-size:14px}.tx td.ct:empty{display:none}.tx td.tombol{grid-area:2/2/span 2;width:auto}
