@@ -135,12 +135,18 @@ const namaAkun = v => { v = String(v ?? '').trim().toLowerCase(); if (!/^[a-z0-9
 let skemaSiap = false;
 async function siapkanSkema(db) {
   if (skemaSiap) return;
+  // Sidik jari skema disimpan di database. Kalau masih sama, semua pemeriksaan tabel dilewati supaya server cepat bangun.
+  const versi = await sha(JSON.stringify([SKEMA, KOLOM_BARU, SKEMA_DOMPET]));
+  try { if ((await db.prepare('SELECT versi FROM skema WHERE id = 1').first())?.versi === versi) { skemaSiap = true; return; } }
+  catch (e) { if (!/no such table/i.test(e.message)) throw e; }
   await db.batch(SKEMA.map(s => db.prepare(s)));
   for (const [t, kolom] of KOLOM_BARU) { // tambahkan kalau belum ada
     try { await db.prepare(`ALTER TABLE ${t} ADD COLUMN ${kolom}`).run(); }
     catch (e) { if (!/duplicate column/i.test(e.message)) throw e; }
   }
-  await db.batch(SKEMA_DOMPET.map(s => db.prepare(s)));
+  // Dicatat paling akhir: kalau ada langkah yang gagal, pemeriksaan diulang pada permintaan berikutnya.
+  await db.batch([...SKEMA_DOMPET.map(s => db.prepare(s)), db.prepare('CREATE TABLE IF NOT EXISTS skema (id INTEGER PRIMARY KEY, versi TEXT NOT NULL)')]);
+  await db.prepare('INSERT OR REPLACE INTO skema VALUES (1, ?)').bind(versi).run();
   skemaSiap = true;
 }
 const kini = () => Math.floor(Date.now() / 1000);
